@@ -1,0 +1,1936 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ТЕНИ В ГЛУБИНЕ — ПРОДОЛЖЕНИЕ</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #000; width: 100vw; height: 100vh; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            font-family: 'Courier New', monospace;
+        }
+        .game-container {
+            position: relative; border: 2px solid #0a0; box-shadow: 0 0 25px rgba(0,255,0,0.2);
+            display: flex; flex-direction: column;
+        }
+        canvas { display: block; background: #000; }
+        .ui-bottom {
+            position: relative; bottom: 0; left: 0; right: 0; padding: 10px 12px;
+            background: #0a0a0a; border-top: 2px solid #0a0;
+            display: flex; justify-content: center; align-items: center;
+            color: #0a0; font-size: 12px; letter-spacing: 0.04em;
+            z-index: 15; min-height: 35px;
+        }
+        .intro-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 60; display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            color: #0f0; font-family: 'Courier New', monospace;
+        }
+        .fade-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 0.5s;
+        }
+        .fade-overlay.active { opacity: 1; }
+        .death-btn {
+            position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
+            z-index: 30; padding: 10px 24px; font-size: 14px; font-family: inherit;
+            letter-spacing: 0.08em; color: #f44; background: #1a0000; border: 2px solid #f44;
+            border-radius: 6px; cursor: pointer; display: none;
+        }
+        .death-btn.show { display: block; }
+        .dossier-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 40; display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            color: #0f0; font-family: 'Courier New', monospace;
+        }
+        .dossier-title { font-size: 22px; letter-spacing: 0.1em; margin-bottom: 15px; }
+        .dossier-text { font-size: 13px; letter-spacing: 0.04em; text-align: center; margin: 6px 0; color: #0a0; }
+        .dossier-btn {
+            margin-top: 20px; padding: 10px 24px; font-size: 14px; font-family: inherit;
+            color: #0a0; background: #111; border: 2px solid #0a0; border-radius: 6px;
+            cursor: pointer;
+        }
+        .note-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 50; display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            color: #ddd; font-family: 'Courier New', monospace;
+        }
+        .mod-menu {
+            position: fixed; top: 10px; left: 10px; z-index: 100;
+            background: #111; border: 1px solid #0a0; padding: 10px;
+            border-radius: 5px; display: none;
+        }
+        .mod-menu button {
+            display: block; margin: 3px 0; padding: 5px 10px;
+            background: #111; color: #0f0; border: 1px solid #0f0;
+            cursor: pointer; font-family: inherit; font-size: 12px;
+            width: 100%; text-align: left;
+        }
+        .timer-container {
+            position: absolute; top: -50px; left: 50%; transform: translateX(-50%);
+            z-index: 10; text-align: center; display: none;
+        }
+        .timer {
+            font-size: 48px; font-weight: bold;
+            color: #f00;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 0 20px #f00;
+        }
+    </style>
+</head>
+<body>
+    <div class="mod-menu" id="mod-menu">
+        <button onclick="goToLevel('corridor')">🏠 КОРИДОР</button>
+        <button onclick="goToLevel('itemroom')">📦 КОМНАТА</button>
+        <button onclick="goToLevel('phantom')">👻 ФАНТОМ</button>
+        <button onclick="goToLevel('shadow')">🌑 ДЕКОРАЦИИ</button>
+        <button onclick="goToLevel('crawler')">🔴 КРАУЛЕР</button>
+        <button onclick="goToLevel('empty')">📄 ЛАМПА</button>
+        <button onclick="goToLevel('chain')">⛓ ЦЕПНОЙ</button>
+        <button onclick="goToLevel('fakedoor')">🚪 ФЕЙК-ДВЕРИ</button>
+        <button onclick="goToLevel('lightning')">⚡ ФИНАЛ</button>
+        <button onclick="toggleNightVision()">🌙 НОЧНОЕ ВИДЕНИЕ</button>
+    </div>
+
+    <div class="game-container" id="game-container">
+        <canvas id="game-canvas"></canvas>
+        <div class="fade-overlay" id="fade-overlay"></div>
+        <div class="timer-container" id="timer-container">
+            <div class="timer" id="timer">60</div>
+        </div>
+        <button class="death-btn" id="death-btn" onclick="restartCurrentLevel()">ЕЩЁ ОДИН КРУГ МУЧЕНИЙ</button>
+        <div class="ui-bottom" id="ui-bar" style="display:none;">WASD / ЦФЫВ — движение</div>
+    </div>
+
+    <script>
+        // ==================== БАЗА ====================
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 700;
+        canvas.height = 360;
+        
+        const uiBar = document.getElementById('ui-bar');
+        const fadeOverlay = document.getElementById('fade-overlay');
+        const deathBtn = document.getElementById('death-btn');
+        const timerContainer = document.getElementById('timer-container');
+        const timerEl = document.getElementById('timer');
+        
+        // ==================== АУДИО ====================
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        function ensureAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+        function playTone(freq, type, duration, vol = 0.1) {
+            ensureAudio();
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+        function playNoise(duration, vol = 0.08) {
+            ensureAudio();
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * duration * 0.3));
+            const source = audioCtx.createBufferSource(); source.buffer = buffer;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            source.connect(gain); gain.connect(audioCtx.destination); source.start();
+        }
+        function playTickSound() { playTone(600, 'square', 0.05, 0.04); }
+        function playStepSound() { playTone(200, 'square', 0.03, 0.03); }
+        function playEndingMelody() {
+            const notes = [262, 330, 392, 523, 392, 330, 262, 196, 262, 330, 262];
+            notes.forEach((freq, i) => { setTimeout(() => playTone(freq, 'sine', 0.3, 0.08), i * 250); });
+        }
+        function playHorrorMelody() {
+            const notes = [110, 131, 165, 196, 165, 131, 110];
+            let active = true;
+            function loopMelody() {
+                if (!active) return;
+                notes.forEach((freq, i) => {
+                    setTimeout(() => { if (active) playTone(freq, 'sawtooth', 0.5, 0.06); }, i * 180);
+                });
+                window._horrorLoop = setTimeout(loopMelody, notes.length * 180);
+            }
+            loopMelody();
+            window._stopHorror = function() { active = false; clearTimeout(window._horrorLoop); };
+        }
+        function playDoorTransitionSound() {
+            playTone(120, 'square', 0.4, 0.12);
+            setTimeout(() => playTone(180, 'square', 0.3, 0.1), 150);
+            setTimeout(() => playTone(240, 'square', 0.3, 0.08), 300);
+        }
+        function playHeartbeat(intensity = 0.2) {
+            playTone(50, 'sine', 0.2, intensity);
+            setTimeout(() => playTone(45, 'sine', 0.15, intensity * 0.7), 180);
+        }
+        function playDeathSound() { playTone(40, 'sawtooth', 1.0, 0.25); playNoise(0.5, 0.2); }
+        function playSuspenseMusic() {
+            suspenseActive = true;
+            function loop() {
+                if (!suspenseActive) return;
+                playTone(165, 'sine', 0.3, 0.05);
+                setTimeout(() => { if (suspenseActive) playTone(131, 'sine', 0.3, 0.05); }, 600);
+                setTimeout(() => { if (suspenseActive) loop(); }, 2000);
+            }
+            loop();
+        }
+        function stopSuspenseMusic() { suspenseActive = false; }
+        function playCrawlerSound() { playTone(200, 'square', 0.1, 0.05); }
+        function playChainSound() { playNoise(0.2, 0.05); playTone(100, 'square', 0.1, 0.03); }
+        function playWallBreakSound() { playNoise(0.5, 0.3); playTone(50, 'sawtooth', 0.5, 0.25); }
+        function playThunderSound() { playNoise(0.6, 0.15); playTone(40, 'sawtooth', 0.8, 0.1); }
+        function playRainSound() { playNoise(0.4, 0.05); }
+        function playEyeSound() { playTone(300, 'sine', 0.3, 0.05); }
+        function playPetrifySound() { playTone(600, 'square', 0.2, 0.08); }
+        function playGrabSound() { playTone(100, 'sawtooth', 0.3, 0.15); }
+        function playCandleOutSound() { playTone(400, 'sine', 0.5, 0.08); }
+        function playFlashlightFlickerSound() { for (let i = 0; i < 5; i++) { setTimeout(() => playTone(800 + i * 100, 'square', 0.05, 0.04), i * 100); } }
+        function playCameraBreakSound() { playNoise(0.3, 0.15); }
+        function playLampFlickerSound() { for (let i = 0; i < 8; i++) { setTimeout(() => playTone(400 + Math.random() * 600, 'square', 0.03, 0.03), i * 100); } }
+        function playFakeDoorSound() { playTone(60, 'sawtooth', 0.5, 0.2); playNoise(0.3, 0.15); }
+
+        // ==================== СОСТОЯНИЕ ====================
+        let phase = 'intro';
+        let transitioning = false;
+        let suspenseActive = false;
+        let dossierShown = { phantom: false, crawler: false };
+        let dossierActive = false;
+        let deathScreen = false;
+        let deathTimer = 0;
+        let heartbeatCooldown = 0;
+        let heartbeatIntensity = 0;
+        let flashlightDir = { x: 1, y: 0 };
+        let nightVision = false;
+        let stormActive = false;
+        let cutsceneActive = false;
+        let cutscenePhase = 'handWaiting';
+        let cutsceneTimer = 0;
+        let handY = -100;
+        let handX = 0;
+        let isGrabbing = false;
+
+        // ==================== КАРТЫ ====================
+        const CS = 24;
+        const PLAYER_SPEED = 1.8;
+        const PHANTOM_SPEED = 1.0;
+        const CRAWLER_SPEED = 2.2;
+        const CRAWLER_PATROL_SPEED = 0.5;
+        const BEAM_LENGTH = 150;
+
+        const corridorMap = [
+            '#############################',
+            '#@                          D#',
+            '#############################'
+        ];
+
+        const itemRoomMap = [
+            '#############################',
+            '#@                     D    #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#############################'
+        ];
+
+        const phantomLevelMap = [
+            '#############################',
+            '#@                    P     #',
+            '#   ##   ##   ##   ##   #   #',
+            '#   ##   ##   ##   ##   #   #',
+            '#              ##       #   #',
+            '#   ##   ##   ##   ##   #   #',
+            '#   ##   ##   ##   ##   #   #',
+            '#              ##       #   #',
+            '#   ##   ##   ##   ##   #   #',
+            '#   ##   ##   ##   ##   #   #',
+            '#                   D        #',
+            '#############################'
+        ];
+
+        const shadowLevelMap = [
+            '#############################',
+            '#@    B    #         W      #',
+            '#     R    #                #',
+            '#   ##  M  #  W ##    ##  B #',
+            '#   ##     #     ##    ##   #',
+            '#     K    #         R      #',
+            '#   ##     ##    ##    ##   #',
+            '#   ##  S        ##    ##   #',
+            '#         K              W  #',
+            '#   ##     ##    ## #  ##   #',
+            '#   ##  M  #     ##    ## B #',
+            '#     R    #                #',
+            '#          #     K    ####  #',
+            '#    W     #          #D B  #',
+            '#############################'
+        ];
+
+        const crawlerLevelMap = [
+            '#############################',
+            '#@          C               #',
+            '#                           #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#                           #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#                           #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#   ##   ##   ##   ##   ##  #',
+            '#                           #',
+            '#                   D       #',
+            '#############################'
+        ];
+
+        const emptyLevelMap = [
+            '#############################',
+            '#@            L             #',
+            '#                           #',
+            '#                           #',
+            '#             T             #',
+            '#                           #',
+            '#                           #',
+            '#                           #',
+            '#                          D#',
+            '#############################'
+        ];
+
+        const chainLevelMap = [
+            '#############################',
+            '#@          ##              #',
+            '#           ##              #',
+            '#   ##   ## ##   ##   ##   #',
+            '#   ##   ## ##   ##   ##   #',
+            '#           ##              #',
+            '#   ##   ## ##   ##   ##   #',
+            '#   ##   ## ##   ##   ##   #',
+            '#        ## ##         #',
+            '#   ##   ## ##   ##   ##   #',
+            '#   ##   ## ##   ##   ##   #',
+            '#           ##         K    #',
+            '#           ##         D    #',
+            '#############################'
+        ];
+
+        const fakeDoorLevelMap = [
+            '###############################################',
+            '#@        F ##     F   F    F    FF   FF    #',
+            '#  F    F   ##           F           F      #',
+            '#   ##   ## ##   ##   ##   ##   ##   ##   #',
+            '#   ##   ## ##   ##   ##   ##   ##   ##   #',
+            '#  F    F   ##       F      ##        F     #',
+            '#   ##   ## ##   ##   ##   ##D  ##   ##   #',
+            '#   ##   F  F##   ##   ##   ##   ##   ##   #',
+            '#  F  F     ##       F      ##     F        #',
+            '#   ##   ## ##   ##   ##   ##   ##   ##   #',
+            '#   ##   ## ##   ##   ##   ##   ##   ##   #',
+            '# F F  F  F ##       F      ##     F        #',
+            '#   ##   ## ##   ##   ##   ##F  ##   F   #',
+            '#   ##   ## ##   ##   ##   ##   ##   ##   #',
+            '# F  F  F   ##     F   FF   ##   F     F    #',
+            '#   ##   ## ## F ##   ##   ##   ##   ##   #',
+            '#   F  F       ##       F    F ## F  F     #',
+            '#   F     F ## F    FFFFF   ##  F   F  F    #',
+            '###############################################'
+        ];
+
+        const lightningLevelMap = [
+            '#############################',
+            '#@          ##              #',
+            '#           ##              #',
+            '#   ## #   E      ##   ##   #',
+            '#   ##  ### ##   ##   ##   #',
+            '#                            #',
+            '#   ##   ## ##   ##   ##   #',
+            '#   ##            ##   ##   #',
+            '# E         E               #',
+            '#   ##            ##   ##   #',
+            '#   ##      ##   ##   ##   #',
+            '#           ##              #',
+            '#    E           E     D    #',
+            '#############################'
+        ];
+
+        // ==================== ПЕРЕМЕННЫЕ ====================
+        let playerX = 1.5;
+        let playerY = 1.5;
+        let mapData;
+        let cameraX = 0;
+        let stepCooldown = 0;
+        let currentLevelType = 'corridor';
+        let currentItem = null;
+        let itemsInRoom = [];
+        let doorVisible = false;
+        let phantoms = [];
+        let crawlers = [];
+        let eyes = [];
+        let chainBrute = null;
+        let fakeDoors = [];
+        let rubbleTiles = [];
+        let shakeIntensity = 0;
+        let chainSoundCooldown = 0;
+        let crawlerSoundCooldown = 0;
+        let lightningFlash = false;
+        let lightningFlashTimer = 0;
+        let lightningCooldown = 480;
+        let raindrops = [];
+        let petrifyTimer = 0;
+        let lampAlpha = 0;
+        let playerLocked = false;
+        let noteShown = false;
+        let noteCooldown = 0;
+        let timer = 60;
+        let lastSecond = Date.now();
+
+        // Спрайты руки
+        const handOpen = new Image();
+        handOpen.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADRklEQVR4AeyZu24bMRBF14HLFC5UJOnjPikF5DvywQFcuEnv9IELFS5cGpB1DFxgNFjSSy45lGAJHvE1S849O+RK8qcp+PVns9lbY3nalCMsHIAX+W+73f/a7a58f1Q7HABiv9zeTliUyNw64QAI5vHhgeIkIIQD0H4XhDcSA9/CAaD1/25HMZ0ChCEAvm0206lAGAKAA/DndvsxzwCeAjb1ab/th0Fv4RlgD0FAqD1I/xQOQEJ/PD2pOrQcBuDvzc10ChCGAEA4BoSht/+weDgADj2EY4f1J9qUoywcgA49MgDRalMfYeEA+AyAUGUA9Ujza4UD+H53d/TV98NtAb7/27vg23Ysoh6eAXz4scJ8245F1MMBRIgqWSMcgPa8ngJqlwTd0jccgB57egqo3VJUyVzhAEqCi/ANB6DPAfpBhK3wfH29jxA7t0YoANL96/39URzaCkedgY1QACldn19ejj4cpfx69IcD0B3nd0HSv4eokjnDAZQEF+EbDkCHH+KUDdRHWRgADkBEkvqUp2JhACTYZoAeicDB5BNZhgCw4nwGCEIv0e/NGwIgFcTob4LEFQqALz7+0Wch2EwhuAjrDsCKom5Pfs4DLEJoao2uABCcWph+nQcjIXQDkBLvxQIBA4gsda3GW5bdABAke55S5sXT7/skXiU+Pa0LAAWv0grwd9uOjag3ByDR/rRHnMSTGZjto+5Nc/n+lu1mAAgWU3D2tKdPgqnnjC2B5XxajjUBYIX74JYK13W/p+lKmTIdXrm5D8Or/5oASEUh8Sq9n/r9dlG//HtCWA1Awfm0LRHht4uER5SrAEi8D9SLZ9wDoi9nc3Pk/GvHqgF48dq3c4F731ywKd9Uf26uJWNVAEqCkW8O0JJAe/lUAUgFM3f3U76+f26LaD6NCaa/1rZL69UA/MmdW1hCVOZ858bIntpr5+azfdUA7CTUcwEuuXOIZB7M+mte24dPK6sCoKBaBVEyT2sQVQB8wL2B9Jy/GoD+nbU2uKXX4yfzN2BNuxoAixIQ5TnbKgAlwt+DxbisZN61vt0BLBGFjxXi23asdb07gNYBt57vAqA10XOb75IB53bHWsd7yYDWRM9tvrPPgLXAXwEAAP//WvcEXgAAAAZJREFUAwDjxUiQLWOHWgAAAABJRU5ErkJggg==';
+        
+        const handGrab = new Image();
+        handGrab.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADU0lEQVR4AeyZMU8bQRCFLxFlCgoXSfrQJwWFpfz6SBQ06UmfpHBBQYlk+JAeGo98hsM7b1fCSMPO7u3tzvt2btdnf5zMf79Wq200pqdO2cPsALLIP+v19udm8yG3u+p2AIj9fHExYS6Rh+axAyCY/zc3FENAsAPQ8y4ITyQ6/rMDQOvfzYZiGgFCFwBfV6tpFAhdALAB/liv3+cewCkQU5/60/PQ6Z89A+ImCAjVO+mf7AAk9PvtrdyuZTcAv8/PpxEgdAGAcAwIXZf/cXI7ADY9hGOP80/UKXuZHYA2PTIA0arj9zA7AD4DIFQZgO+0PJcdwLerq51X33f3CPD+H1ch1+M1h2/PAD78RGG5Hq85fDsAh6glc9gB6JnXKaD6kqBb9rUD0LGnU0D1lqKWjGUHsCQ4R187AH0O0BciPAp3Z2dbh9h9c1gBkO5frq934tCjsNNorFgBzOn6dH+/8+Forl9Fux2AVpzvBUn/ClFLxrQDWBKco68dgDY/xCkb8HuZDQAbICJJfcpRzAZAgmMG6EgEDqY+ztICIIrLGSAIVaJfGtcCYC6I3m+CxGUHkI++CCFmCsE5rBxAFhV3fvYDzCF0bo5SAFl8DkL7QYTw0j15jGPrZQCikCgw+gQPBAxfj0e8l/ZKKwMQg5ZAxEefPrRR5tPABaEEwFzwEo9g+Sq1GSoL6OOw5gAkPgvRV1+042NZYNwg87WqenMACjS+4u4Tq365/Hd5+fyjqWDmPi3rZQDmgo+rHMHEPYA+ZEpLoXNjlQAgeIxJo0jqc8YeECHQT2PgV1lTAFp1VpCAswDt+FzLpr6A4JrGwK+0pgBioAjAYtucL/G6rkx47f267y1lCYC5ldaRty9QxOYfTvf1a93WDIDS/y0BIj7ep8cgtlX5zQCw2WE50NeCyffOZVEeP9eX1psBiBMfSvXYbwS/BICExVUkE/Iqq9++dhfEUgBZBBAkmpKfxOIJoOu0AQWjX6U1B0DQsiWBR/FL7ju2b3MAMSBAqC5fJe28L2D4tLPy+PlUoK3KSgEQNMIosehTj0YGIBwgh/rFe1r45QCWBOkUrriGAqCgnOUwAHqsPqCHAUAwPewEoAf1keY8ZcBIq9EjllMG9KDecs5jx3oAAAD//yCFP34AAAAGSURBVAMAQMZPkD+6GS8AAAAASUVORK5CYII=';
+
+        // ==================== ИНТРО ====================
+        function startIntro() {
+            phase = 'intro';
+            const overlay = document.createElement('div');
+            overlay.id = 'intro-overlay';
+            overlay.className = 'intro-overlay';
+            overlay.innerHTML = `
+                <div style="font-size:36px;font-weight:bold;letter-spacing:0.2em;text-shadow:0 0 20px #0f0;">ПОЗДРАВЛЯЮ!!!</div>
+                <div style="font-size:20px;letter-spacing:0.15em;margin:8px 0;">ТЫ ПРОШЁЛ ВСЕ УРОВНИ</div>
+                <div style="font-size:20px;letter-spacing:0.15em;margin:8px 0;">ОСТАЛОСЬ ЕЩЁ...</div>
+                <div id="intro-counter" style="font-size:72px;font-weight:bold;letter-spacing:0.3em;text-shadow:0 0 30px #0f0;margin-top:20px;">1</div>
+            `;
+            document.getElementById('game-container').appendChild(overlay);
+            
+            setTimeout(() => {
+                playEndingMelody();
+                const slowNums = [1, 2, 3, 4, 5];
+                let slowIdx = 0;
+                
+                function slowStep() {
+                    const counter = document.getElementById('intro-counter');
+                    if (!counter) return;
+                    if (slowIdx < slowNums.length) {
+                        counter.textContent = slowNums[slowIdx];
+                        slowIdx++;
+                        playTickSound();
+                        setTimeout(slowStep, 600);
+                    } else {
+                        fastCount();
+                    }
+                }
+                
+                function fastCount() {
+                    let count = 6;
+                    let delay = 200;
+                    function tick() {
+                        const counter = document.getElementById('intro-counter');
+                        if (!counter) return;
+                        if (count >= 998) {
+                            counter.textContent = '∞';
+                            counter.style.fontSize = '120px';
+                            counter.style.color = '#f00';
+                            counter.style.textShadow = '0 0 40px #f00, 0 0 80px #f00, 0 0 120px #f00';
+                            const ov = document.getElementById('intro-overlay');
+                            if (ov) {
+                                ov.style.background = '#0a0000';
+                                const lines = ov.querySelectorAll('div');
+                                lines.forEach(el => { el.style.color = '#f00'; el.style.textShadow = '0 0 15px #f00'; });
+                                const eternityText = document.createElement('div');
+                                eternityText.style.cssText = 'color:#f44;font-size:16px;letter-spacing:0.1em;margin-top:15px;';
+                                eternityText.textContent = 'ВЕЧНОСТЬ ТОЛЬКО НАЧИНАЕТСЯ';
+                                ov.appendChild(eternityText);
+                            }
+                            playHorrorMelody();
+                            setTimeout(() => {
+                                const io = document.getElementById('intro-overlay');
+                                if (io) io.remove();
+                                if (window._stopHorror) window._stopHorror();
+                                phase = 'corridor';
+                                uiBar.style.display = 'flex';
+                                uiBar.textContent = 'D / В — движение';
+                                startCorridor();
+                            }, 5000);
+                            return;
+                        }
+                        count += Math.floor(Math.random() * 20) + 5;
+                        if (count > 998) count = 998;
+                        counter.textContent = count;
+                        playTickSound();
+                        delay = Math.max(20, delay - 8);
+                        setTimeout(tick, delay);
+                    }
+                    tick();
+                }
+                
+                setTimeout(slowStep, 400);
+            }, 100);
+        }
+
+        // ==================== УРОВНИ ====================
+        function startCorridor() {
+            stopSuspenseMusic(); stopStormSounds();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'corridor';
+            mapData = corridorMap.map(r => r.split(''));
+            canvas.width = corridorMap[0].length * CS;
+            canvas.height = corridorMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            document.getElementById('game-container').style.width = corridorMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (corridorMap.length * CS + 35) + 'px';
+        }
+
+        function startItemRoom() {
+            stopSuspenseMusic(); stopStormSounds();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'itemroom';
+            mapData = itemRoomMap.map(r => r.split(''));
+            canvas.width = itemRoomMap[0].length * CS;
+            canvas.height = itemRoomMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            itemsInRoom = [
+                { type: 'candle', x: 8.5, y: 4.5, symbol: '🕯️' },
+                { type: 'flashlight', x: 14.5, y: 4.5, symbol: '🔦' },
+                { type: 'camera', x: 20.5, y: 4.5, symbol: '📸' }
+            ];
+            doorVisible = false; currentItem = null;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            document.getElementById('game-container').style.width = itemRoomMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (itemRoomMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Выбери предмет';
+        }
+
+        function startPhantomLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopStormSounds(); playSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'phantom';
+            mapData = phantomLevelMap.map(r => r.split(''));
+            canvas.width = phantomLevelMap[0].length * CS;
+            canvas.height = phantomLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            heartbeatCooldown = 0; heartbeatIntensity = 0;
+            deathBtn.classList.remove('show');
+            flashlightDir = { x: 1, y: 0 };
+            
+            for (let r = 0; r < phantomLevelMap.length; r++) {
+                for (let c = 0; c < phantomLevelMap[0].length; c++) {
+                    if (phantomLevelMap[r][c] === 'P') {
+                        phantoms.push({ x: c + 0.5, y: r + 0.5 });
+                        mapData[r][c] = ' ';
+                    }
+                }
+            }
+            
+            if (!dossierShown.phantom) { dossierShown.phantom = true; showDossier('phantom'); }
+            
+            document.getElementById('game-container').style.width = phantomLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (phantomLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Найди выход';
+        }
+
+        function startShadowLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopStormSounds(); playSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'shadow';
+            mapData = shadowLevelMap.map(r => r.split(''));
+            canvas.width = shadowLevelMap[0].length * CS;
+            canvas.height = shadowLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            
+            document.getElementById('game-container').style.width = shadowLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (shadowLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Пустой уровень';
+        }
+
+        function startCrawlerLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopStormSounds(); playSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'crawler';
+            mapData = crawlerLevelMap.map(r => r.split(''));
+            canvas.width = crawlerLevelMap[0].length * CS;
+            canvas.height = crawlerLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            crawlerSoundCooldown = 0;
+            flashlightDir = { x: 1, y: 0 };
+            
+            let patrolZone = [
+                { x: 14.5, y: 2.5 }, { x: 19.5, y: 2.5 },
+                { x: 19.5, y: 8.5 }, { x: 14.5, y: 8.5 }
+            ];
+            
+            for (let r = 0; r < crawlerLevelMap.length; r++) {
+                for (let c = 0; c < crawlerLevelMap[0].length; c++) {
+                    if (crawlerLevelMap[r][c] === 'C') {
+                        crawlers.push({
+                            x: c + 0.5, y: r + 0.5,
+                            state: 'patrol',
+                            patrolZone: patrolZone,
+                            patrolIndex: 0,
+                            memoryTimer: 0,
+                            lastSeenX: null, lastSeenY: null,
+                            blinkTimer: 0, eyesVisible: false
+                        });
+                        mapData[r][c] = ' ';
+                    }
+                }
+            }
+            
+            if (!dossierShown.crawler) { dossierShown.crawler = true; showDossier('crawler'); }
+            
+            document.getElementById('game-container').style.width = crawlerLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (crawlerLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Осторожно: Краулер';
+        }
+
+        function startEmptyLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'empty';
+            mapData = emptyLevelMap.map(r => r.split(''));
+            canvas.width = emptyLevelMap[0].length * CS;
+            canvas.height = emptyLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            
+            document.getElementById('game-container').style.width = emptyLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (emptyLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = '...';
+            
+            playerLocked = true;
+            lampAlpha = 0;
+            noteShown = false;
+            noteCooldown = 0;
+            doorVisible = false;
+            
+            setTimeout(() => {
+                playLampFlickerSound();
+                lampAlpha = 1;
+                playerLocked = false;
+                uiBar.textContent = 'WASD / ЦФЫВ — движение | Прочитай записку';
+            }, 4000);
+            
+            startStormSounds();
+        }
+
+        function startChainLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'chain';
+            mapData = chainLevelMap.map(r => r.split(''));
+            canvas.width = chainLevelMap[0].length * CS;
+            canvas.height = chainLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            rubbleTiles = [];
+            shakeIntensity = 0;
+            chainSoundCooldown = 0;
+            lightningFlash = false;
+            lightningFlashTimer = 0;
+            lightningCooldown = 480;
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            
+            raindrops = [];
+            for (let i = 0; i < 100; i++) {
+                raindrops.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    speed: 5 + Math.random() * 10,
+                    length: 10 + Math.random() * 20
+                });
+            }
+            
+            for (let r = 0; r < chainLevelMap.length; r++) {
+                for (let c = 0; c < chainLevelMap[0].length; c++) {
+                    if (chainLevelMap[r][c] === 'K') {
+                        chainBrute = { x: c + 0.5, y: r + 0.5, speed: 0.3, breakCooldown: 0 };
+                        mapData[r][c] = ' ';
+                    }
+                }
+            }
+            
+            document.getElementById('game-container').style.width = chainLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (chainLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Осторожно: Цепной';
+            
+            startStormSounds();
+        }
+
+        function startFakeDoorLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopSuspenseMusic(); stopStormSounds();
+            timerContainer.style.display = 'block';
+            timer = 60;
+            lastSecond = Date.now();
+            timerEl.textContent = timer;
+            currentLevelType = 'fakedoor';
+            mapData = fakeDoorLevelMap.map(r => r.split(''));
+            canvas.width = fakeDoorLevelMap[0].length * CS;
+            canvas.height = fakeDoorLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            
+            for (let r = 0; r < fakeDoorLevelMap.length; r++) {
+                for (let c = 0; c < fakeDoorLevelMap[0].length; c++) {
+                    if (fakeDoorLevelMap[r][c] === 'F') {
+                        fakeDoors.push({ x: c + 0.5, y: r + 0.5, active: true });
+                        mapData[r][c] = ' ';
+                    }
+                }
+            }
+            
+            document.getElementById('game-container').style.width = fakeDoorLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (fakeDoorLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Найди настоящую дверь!';
+        }
+
+        function startLightningLevel() {
+            if (window._stopHorror) window._stopHorror();
+            stopSuspenseMusic();
+            timerContainer.style.display = 'none';
+            currentLevelType = 'lightning';
+            mapData = lightningLevelMap.map(r => r.split(''));
+            canvas.width = lightningLevelMap[0].length * CS;
+            canvas.height = lightningLevelMap.length * CS;
+            cameraX = 0; playerX = 1.5; playerY = 1.5;
+            phantoms = []; crawlers = []; eyes = []; chainBrute = null; fakeDoors = [];
+            petrifyTimer = 0;
+            lightningFlash = false;
+            lightningFlashTimer = 0;
+            lightningCooldown = 480;
+            deathScreen = false; deathTimer = 0;
+            deathBtn.classList.remove('show');
+            
+            raindrops = [];
+            for (let i = 0; i < 100; i++) {
+                raindrops.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    speed: 5 + Math.random() * 10,
+                    length: 10 + Math.random() * 20
+                });
+            }
+            
+            for (let r = 0; r < lightningLevelMap.length; r++) {
+                for (let c = 0; c < lightningLevelMap[0].length; c++) {
+                    if (lightningLevelMap[r][c] === 'E') {
+                        eyes.push({
+                            x: c + 0.5, y: r + 0.5,
+                            angle: Math.random() * Math.PI * 2,
+                            state: 'patrol'
+                        });
+                        mapData[r][c] = ' ';
+                    }
+                }
+            }
+            
+            document.getElementById('game-container').style.width = lightningLevelMap[0].length * CS + 'px';
+            document.getElementById('game-container').style.height = (lightningLevelMap.length * CS + 35) + 'px';
+            uiBar.textContent = 'WASD / ЦФЫВ — движение | Прячься от лучей!';
+            
+            startStormSounds();
+        }
+
+        // ==================== ДОСЬЕ ====================
+        function showDossier(type) {
+            dossierActive = true;
+            const dossier = document.createElement('div');
+            dossier.className = 'dossier-screen';
+            if (type === 'phantom') {
+                dossier.innerHTML = `
+                    <div class="dossier-title" style="color:#f00;">📋 ДОСЬЕ: ФАНТОМ</div>
+                    <div class="dossier-text">Проходит сквозь стены.</div>
+                    <div class="dossier-text">Медленный, но неумолимый.</div>
+                    <div class="dossier-text" style="color:#f00;">Слышишь сердцебиение? Он рядом.</div>
+                    <div class="dossier-text" style="color:#f00;">Глаза горят в темноте.</div>
+                    <button class="dossier-btn" onclick="closeDossier()">ПРОДОЛЖИТЬ</button>
+                `;
+            } else if (type === 'crawler') {
+                dossier.innerHTML = `
+                    <div class="dossier-title" style="color:#ff0;">📋 ДОСЬЕ: КРАУЛЕР</div>
+                    <div class="dossier-text">Патрулирует территорию.</div>
+                    <div class="dossier-text">Видит только по прямой.</div>
+                    <div class="dossier-text" style="color:#ff0;">Глаза мигают — он патрулирует.</div>
+                    <div class="dossier-text" style="color:#f00;">Глаза горят — ОН ТЕБЯ ВИДИТ.</div>
+                    <button class="dossier-btn" onclick="closeDossier()">ПРОДОЛЖИТЬ</button>
+                `;
+            }
+            document.getElementById('game-container').appendChild(dossier);
+        }
+
+        function closeDossier() {
+            const dossier = document.querySelector('.dossier-screen');
+            if (dossier) dossier.remove();
+            dossierActive = false;
+        }
+
+        // ==================== ОБЩИЕ ФУНКЦИИ ====================
+        function toggleNightVision() { nightVision = !nightVision; }
+        
+        function goToLevel(levelType) {
+            if (window._stopHorror) window._stopHorror();
+            stopStormSounds();
+            cutsceneActive = false;
+            fadeOverlay.classList.remove('active');
+            transitioning = false;
+            dossierActive = false;
+            const dossier = document.querySelector('.dossier-screen');
+            if (dossier) dossier.remove();
+            const note = document.querySelector('.note-overlay');
+            if (note) note.remove();
+            if (levelType === 'corridor') { phase = 'corridor'; startCorridor(); }
+            else if (levelType === 'itemroom') { phase = 'itemroom'; startItemRoom(); }
+            else if (levelType === 'phantom') { phase = 'phantom'; startPhantomLevel(); }
+            else if (levelType === 'shadow') { phase = 'shadow'; startShadowLevel(); }
+            else if (levelType === 'crawler') { phase = 'crawler'; startCrawlerLevel(); }
+            else if (levelType === 'empty') { phase = 'empty'; startEmptyLevel(); }
+            else if (levelType === 'chain') { phase = 'chain'; startChainLevel(); }
+            else if (levelType === 'fakedoor') { phase = 'fakedoor'; startFakeDoorLevel(); }
+            else if (levelType === 'lightning') { phase = 'lightning'; startLightningLevel(); }
+        }
+
+        function restartCurrentLevel() {
+            deathBtn.classList.remove('show');
+            if (currentLevelType === 'corridor') startCorridor();
+            else if (currentLevelType === 'itemroom') startItemRoom();
+            else if (currentLevelType === 'phantom') startPhantomLevel();
+            else if (currentLevelType === 'shadow') startShadowLevel();
+            else if (currentLevelType === 'crawler') startCrawlerLevel();
+            else if (currentLevelType === 'empty') startEmptyLevel();
+            else if (currentLevelType === 'chain') startChainLevel();
+            else if (currentLevelType === 'fakedoor') startFakeDoorLevel();
+            else if (currentLevelType === 'lightning') startLightningLevel();
+        }
+
+        function drawDoor(x, y) {
+            ctx.fillStyle = '#3E1F0D';
+            ctx.fillRect(x + 2, y + 1, CS - 4, CS - 2);
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(x + CS - 8, y + CS / 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawPlayer(sx, sy) {
+            if (currentItem) {
+                ctx.fillStyle = '#ff0';
+                ctx.font = '8px monospace';
+                ctx.textAlign = 'center';
+                const sym = currentItem === 'candle' ? '🕯️' : currentItem === 'flashlight' ? '🔦' : '📸';
+                ctx.fillText(sym, sx, sy - 10);
+            }
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(sx, sy - 4, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(sx - 2, sy - 1, 4, 6);
+            ctx.fillRect(sx - 5, sy, 3, 2);
+            ctx.fillRect(sx + 2, sy, 3, 2);
+            ctx.fillRect(sx - 3, sy + 5, 2, 4);
+            ctx.fillRect(sx + 1, sy + 5, 2, 4);
+        }
+
+        function drawDeathScreen() {
+            const shake = Math.random() * 8 - 4;
+            ctx.fillStyle = 'rgba(139,0,0,0.85)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#8B0000';
+            ctx.font = 'bold 48px Courier New';
+            ctx.textAlign = 'center';
+            ctx.fillText('МЕРТВ', canvas.width/2 + shake, canvas.height/2 + shake);
+            if (currentLevelType === 'fakedoor') {
+                ctx.fillText('ВРЕМЯ ВЫШЛО', canvas.width/2, canvas.height/2 + 50);
+            }
+        }
+
+        function isWall(x, y) {
+            const col = Math.floor(x), row = Math.floor(y);
+            if (row < 0 || row >= mapData.length || col < 0 || col >= mapData[0].length) return true;
+            return mapData[row][col] === '#';
+        }
+
+        function transitionTo(nextLevel) {
+            if (transitioning) return;
+            transitioning = true;
+            playDoorTransitionSound();
+            fadeOverlay.classList.add('active');
+            setTimeout(() => {
+                if (nextLevel === 'itemroom') { phase = 'itemroom'; startItemRoom(); }
+                else if (nextLevel === 'phantom') { phase = 'phantom'; startPhantomLevel(); }
+                else if (nextLevel === 'shadow') { phase = 'shadow'; startShadowLevel(); }
+                else if (nextLevel === 'crawler') { phase = 'crawler'; startCrawlerLevel(); }
+                else if (nextLevel === 'empty') { phase = 'empty'; startEmptyLevel(); }
+                else if (nextLevel === 'chain') { phase = 'chain'; startChainLevel(); }
+                else if (nextLevel === 'fakedoor') { phase = 'fakedoor'; startFakeDoorLevel(); }
+                else if (nextLevel === 'lightning') { phase = 'lightning'; startLightningLevel(); }
+                setTimeout(() => { fadeOverlay.classList.remove('active'); transitioning = false; }, 100);
+            }, 500);
+        }
+
+        // ==================== ГРОЗА ====================
+        function startStormSounds() {
+            stormActive = true;
+            function stormLoop() {
+                if (!stormActive) return;
+                if (Math.random() < 0.2) playThunderSound();
+                playRainSound();
+                setTimeout(stormLoop, 3000 + Math.random() * 4000);
+            }
+            stormLoop();
+        }
+        function stopStormSounds() { stormActive = false; }
+
+        function updateLightning() {
+            lightningCooldown--;
+            if (lightningCooldown <= 0 && !lightningFlash) {
+                lightningFlash = true;
+                lightningFlashTimer = 30;
+                playThunderSound();
+                lightningCooldown = 480 + Math.random() * 420;
+            }
+            if (lightningFlash) {
+                lightningFlashTimer--;
+                if (lightningFlashTimer <= 0) lightningFlash = false;
+            }
+        }
+
+        function updateRaindrops() {
+            for (const drop of raindrops) {
+                drop.y += drop.speed;
+                if (drop.y > canvas.height) {
+                    drop.y = -20;
+                    drop.x = Math.random() * canvas.width;
+                }
+            }
+        }
+
+        // ==================== ОКА ====================
+        function hasWallBetween(x1, y1, x2, y2) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.ceil(dist * 4);
+            for (let i = 1; i < steps; i++) {
+                const cx = x1 + dx * (i / steps);
+                const cy = y1 + dy * (i / steps);
+                if (isWall(cx, cy)) return true;
+            }
+            return false;
+        }
+
+        function isInBeam(eye) {
+            const dx = playerX - eye.x;
+            const dy = playerY - eye.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > BEAM_LENGTH / CS) return false;
+            if (dist < 0.5) return true;
+            if (hasWallBetween(eye.x, eye.y, playerX, playerY)) return false;
+            const beamDx = Math.cos(eye.angle);
+            const beamDy = Math.sin(eye.angle);
+            const dotProduct = (dx * beamDx + dy * beamDy) / dist;
+            return dotProduct > 0.9;
+        }
+
+        function updateEyes() {
+            let inBeam = false;
+            for (const eye of eyes) {
+                if (isInBeam(eye)) {
+                    eye.state = 'angry';
+                    inBeam = true;
+                    const dx = playerX - eye.x;
+                    const dy = playerY - eye.y;
+                    eye.angle = Math.atan2(dy, dx);
+                } else {
+                    eye.state = 'patrol';
+                    eye.angle += 0.015;
+                }
+            }
+            if (inBeam) {
+                petrifyTimer++;
+                if (petrifyTimer > 60) {
+                    deathScreen = true;
+                    deathTimer = 0;
+                    playDeathSound();
+                }
+            } else {
+                petrifyTimer = Math.max(0, petrifyTimer - 2);
+            }
+        }
+
+        // ==================== ЦЕПНОЙ ====================
+        function updateChainBrute() {
+            if (!chainBrute) return;
+            const distToPlayer = Math.hypot(playerX - chainBrute.x, playerY - chainBrute.y);
+            
+            chainBrute.breakCooldown--;
+            if (chainBrute.breakCooldown <= 0) {
+                const cx = Math.floor(chainBrute.x);
+                const cy = Math.floor(chainBrute.y);
+                let brokeWall = false;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const nx = cx + dx;
+                        const ny = cy + dy;
+                        if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                            if (mapData[ny][nx] === '#') {
+                                mapData[ny][nx] = 'R';
+                                rubbleTiles.push({ x: nx, y: ny });
+                                playWallBreakSound();
+                                shakeIntensity = Math.max(0.3, 1 - distToPlayer / 10);
+                                chainBrute.breakCooldown = 120;
+                                brokeWall = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (brokeWall) break;
+                }
+            }
+            
+            const dx = playerX - chainBrute.x;
+            const dy = playerY - chainBrute.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0.5) {
+                const stepX = (dx / dist) * chainBrute.speed * 0.016;
+                const stepY = (dy / dist) * chainBrute.speed * 0.016;
+                if (!isWall(chainBrute.x + stepX, chainBrute.y)) chainBrute.x += stepX;
+                if (!isWall(chainBrute.x, chainBrute.y + stepY)) chainBrute.y += stepY;
+            }
+            
+            chainSoundCooldown--;
+            if (chainSoundCooldown <= 0) {
+                playChainSound();
+                chainSoundCooldown = 60;
+            }
+            
+            if (distToPlayer < 5) {
+                shakeIntensity = Math.max(shakeIntensity, 1 - distToPlayer / 5);
+            } else {
+                shakeIntensity *= 0.95;
+            }
+            
+            if (dist < 0.5) {
+                deathScreen = true;
+                deathTimer = 0;
+            }
+        }
+
+        // ==================== КРАУЛЕР ====================
+        function canSeeTarget(x1, y1, x2, y2) {
+            const dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy);
+            if (dist > 10) return false;
+            const steps = Math.ceil(dist * 4);
+            for (let i = 0; i <= steps; i++) {
+                if (isWall(x1 + dx * (i/steps), y1 + dy * (i/steps))) return false;
+            }
+            return true;
+        }
+
+        function updateCrawler(c) {
+            const sees = canSeeTarget(c.x, c.y, playerX, playerY);
+            if (sees) {
+                c.state = 'chase';
+                c.memoryTimer = 120;
+                c.lastSeenX = playerX;
+                c.lastSeenY = playerY;
+                c.eyesVisible = true;
+            } else if (c.state === 'chase') {
+                c.memoryTimer--;
+                if (c.memoryTimer <= 0) c.state = 'patrol';
+            }
+            
+            if (c.state === 'chase') {
+                const tdx = playerX - c.x;
+                const tdy = playerY - c.y;
+                const tdist = Math.hypot(tdx, tdy);
+                if (tdist > 0.3) {
+                    const normX = tdx / tdist;
+                    const normY = tdy / tdist;
+                    const step = CRAWLER_SPEED * 0.016;
+                    const stepX = normX * step;
+                    const stepY = normY * step;
+                    if (!isWall(c.x + stepX, c.y)) c.x += stepX;
+                    if (!isWall(c.x, c.y + stepY)) c.y += stepY;
+                }
+                if (tdist < 0.5) {
+                    deathScreen = true;
+                    deathTimer = 0;
+                    return;
+                }
+            } else {
+                if (c.patrolZone.length > 0) {
+                    const target = c.patrolZone[c.patrolIndex];
+                    const tdx = target.x - c.x;
+                    const tdy = target.y - c.y;
+                    const tdist = Math.hypot(tdx, tdy);
+                    if (tdist < 0.3) {
+                        c.patrolIndex = (c.patrolIndex + 1) % c.patrolZone.length;
+                    } else {
+                        const normX = tdx / tdist;
+                        const normY = tdy / tdist;
+                        const step = CRAWLER_PATROL_SPEED * 0.016;
+                        const stepX = normX * step;
+                        const stepY = normY * step;
+                        if (!isWall(c.x + stepX, c.y)) c.x += stepX;
+                        if (!isWall(c.x, c.y + stepY)) c.y += stepY;
+                    }
+                }
+                c.blinkTimer--;
+                if (c.blinkTimer <= 0) {
+                    c.eyesVisible = !c.eyesVisible;
+                    c.blinkTimer = c.eyesVisible ? 15 : 465;
+                }
+            }
+            
+            crawlerSoundCooldown--;
+            if (crawlerSoundCooldown <= 0) {
+                playCrawlerSound();
+                crawlerSoundCooldown = c.state === 'chase' ? 60 : 140;
+            }
+        }
+
+        // ==================== ТАЙМЕР ====================
+        function updateTimer() {
+            if (deathScreen) return;
+            
+            const now = Date.now();
+            if (now - lastSecond >= 1000) {
+                lastSecond = now;
+                timer--;
+                
+                if (timer <= 10 && timer > 0) {
+                    playTickSound();
+                }
+                
+                if (timer <= 0) {
+                    deathScreen = true;
+                    playDeathSound();
+                    deathBtn.classList.add('show');
+                }
+            }
+            
+            timerEl.textContent = timer;
+        }
+
+        // ==================== ОБНОВЛЕНИЕ ====================
+        function update() {
+            if (phase === 'intro' || transitioning || dossierActive) return;
+            if (phase === 'cutscene') { updateCutscene(); return; }
+            if (deathScreen) {
+                deathTimer++;
+                if (deathTimer === 1) playDeathSound();
+                if (deathTimer > 120) deathBtn.classList.add('show');
+                return;
+            }
+
+            let dx = 0, dy = 0;
+            if (keys['w'] || keys['ц']) dy = -1;
+            if (keys['s'] || keys['ы']) dy = 1;
+            if (keys['a'] || keys['ф']) dx = -1;
+            if (keys['d'] || keys['в']) dx = 1;
+
+            if (phase === 'corridor') {
+                if (dx !== 0) {
+                    const stepX = dx * PLAYER_SPEED * 0.016;
+                    const nx = playerX + stepX;
+                    if (nx > 0.5 && nx < corridorMap[0].length - 1.5) playerX = nx;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                if (playerX > corridorMap[0].length - 3 && !transitioning) {
+                    transitionTo('itemroom');
+                }
+            } else if (phase === 'itemroom') {
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                for (let i = itemsInRoom.length - 1; i >= 0; i--) {
+                    const item = itemsInRoom[i];
+                    if (Math.abs(playerX - item.x) < 0.6 && Math.abs(playerY - item.y) < 0.6) {
+                        currentItem = item.type; itemsInRoom = []; doorVisible = true; playTickSound(); break;
+                    }
+                }
+                if (doorVisible) {
+                    const px = Math.floor(playerX), py = Math.floor(playerY);
+                    for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                        const nx = px + dx2, ny = py + dy2;
+                        if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                            if (mapData[ny][nx] === 'D') {
+                                if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7 && !transitioning) {
+                                    transitionTo('phantom');
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'phantom') {
+                if (dx !== 0 || dy !== 0) {
+                    flashlightDir = { x: dx, y: dy };
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                let nearestPhantomDist = Infinity;
+                for (const p of phantoms) {
+                    const pdx = playerX - p.x;
+                    const pdy = playerY - p.y;
+                    const pdist = Math.hypot(pdx, pdy);
+                    if (pdist < nearestPhantomDist) nearestPhantomDist = pdist;
+                    if (pdist > 0.3) {
+                        p.x += (pdx / pdist) * PHANTOM_SPEED * 0.016;
+                        p.y += (pdy / pdist) * PHANTOM_SPEED * 0.016;
+                    }
+                    const d = Math.hypot(playerX - p.x, playerY - p.y);
+                    if (d < 0.5) { deathScreen = true; deathTimer = 0; return; }
+                }
+                
+                if (nearestPhantomDist < 7 && nearestPhantomDist !== Infinity) {
+                    heartbeatIntensity = Math.max(0, 1 - nearestPhantomDist / 7);
+                    heartbeatCooldown--;
+                    if (heartbeatCooldown <= 0) {
+                        playHeartbeat(heartbeatIntensity * 0.3);
+                        heartbeatCooldown = Math.max(8, Math.floor(nearestPhantomDist * 12));
+                    }
+                } else {
+                    heartbeatIntensity = 0;
+                    heartbeatCooldown = 0;
+                }
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                transitionTo('shadow');
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'shadow') {
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                transitionTo('crawler');
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'crawler') {
+                if (dx !== 0 || dy !== 0) {
+                    flashlightDir = { x: dx, y: dy };
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                for (const c of crawlers) {
+                    updateCrawler(c);
+                    if (deathScreen) return;
+                }
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                startCutscene();
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'empty') {
+                if (playerLocked || noteShown) return;
+                
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                if (noteCooldown > 0) noteCooldown--;
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'T') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 1) {
+                                showNote();
+                                return;
+                            }
+                        }
+                    }
+                }
+                
+                if (doorVisible) {
+                    const px2 = Math.floor(playerX), py2 = Math.floor(playerY);
+                    for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                        const nx = px2 + dx2, ny = py2 + dy2;
+                        if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                            if (mapData[ny][nx] === 'D') {
+                                if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                    transitionTo('chain');
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'chain') {
+                updateLightning();
+                updateRaindrops();
+                
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                updateChainBrute();
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                transitionTo('fakedoor');
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'fakedoor') {
+                updateTimer();
+                
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                for (const fd of fakeDoors) {
+                    if (fd.active && Math.abs(playerX - fd.x) < 0.5 && Math.abs(playerY - fd.y) < 0.5) {
+                        fd.active = false;
+                        playFakeDoorSound();
+                    }
+                }
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                transitionTo('lightning');
+                            }
+                        }
+                    }
+                }
+            } else if (phase === 'lightning') {
+                updateLightning();
+                updateRaindrops();
+                updateEyes();
+                
+                if (deathScreen) return;
+                
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    const stepX = (dx / len) * PLAYER_SPEED * 0.016;
+                    const stepY = (dy / len) * PLAYER_SPEED * 0.016;
+                    if (!isWall(playerX + stepX, playerY)) playerX += stepX;
+                    if (!isWall(playerX, playerY + stepY)) playerY += stepY;
+                    stepCooldown--;
+                    if (stepCooldown <= 0) { playStepSound(); stepCooldown = 20; }
+                }
+                
+                const px = Math.floor(playerX), py = Math.floor(playerY);
+                for (let dy2 = -1; dy2 <= 1; dy2++) for (let dx2 = -1; dx2 <= 1; dx2++) {
+                    const nx = px + dx2, ny = py + dy2;
+                    if (ny >= 0 && ny < mapData.length && nx >= 0 && nx < mapData[0].length) {
+                        if (mapData[ny][nx] === 'D') {
+                            if (Math.hypot(playerX - (nx + 0.5), playerY - (ny + 0.5)) < 0.7) {
+                                showEnding();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== КАТСЦЕНА ====================
+        function startCutscene() {
+            cutsceneActive = true;
+            phase = 'cutscene';
+            cutscenePhase = 'handWaiting';
+            cutsceneTimer = 120;
+            handY = -100;
+            handX = canvas.width / 2;
+            isGrabbing = false;
+            noteShown = false;
+            for (let key in keys) keys[key] = false;
+        }
+
+        function updateCutscene() {
+            if (!cutsceneActive) return;
+            
+            if (cutscenePhase === 'handWaiting') {
+                cutsceneTimer--;
+                if (cutsceneTimer <= 0) cutscenePhase = 'handDescending';
+            } else if (cutscenePhase === 'handDescending') {
+                handY += 1.5;
+                if (handY >= 250) {
+                    handY = 250;
+                    cutscenePhase = 'handGrabbing';
+                    cutsceneTimer = 40;
+                    playGrabSound();
+                }
+            } else if (cutscenePhase === 'handGrabbing') {
+                cutsceneTimer--;
+                isGrabbing = true;
+                if (cutsceneTimer <= 0) cutscenePhase = 'handAscending';
+            } else if (cutscenePhase === 'handAscending') {
+                handY -= 2;
+                
+                if (handY <= 40 && handY > 38 && !noteShown) {
+                    noteShown = true;
+                    if (currentItem === 'candle') playCandleOutSound();
+                    else if (currentItem === 'flashlight') playFlashlightFlickerSound();
+                    else if (currentItem === 'camera') playCameraBreakSound();
+                    currentItem = null;
+                }
+                
+                if (handY <= -100) {
+                    handY = -100;
+                    cutsceneActive = false;
+                    phase = 'empty';
+                    startEmptyLevel();
+                }
+            }
+        }
+
+        function drawCutscene() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            drawPlayer(canvas.width / 2, 250);
+            
+            if (cutscenePhase === 'handDescending' || cutscenePhase === 'handGrabbing' || cutscenePhase === 'handAscending') {
+                const img = isGrabbing ? handGrab : handOpen;
+                const scale = 3;
+                const size = 64 * scale;
+                ctx.drawImage(img, handX - size / 2, handY - size / 2, size, size);
+            }
+        }
+
+        // ==================== ЗАПИСКА ====================
+        function showNote() {
+            if (noteCooldown > 0) return;
+            noteShown = true;
+            const noteText = 'Дорогой гость...\n\nЕсли ты читаешь это — значит, ты потерял свой свет.\n\nГроза начинается. Она будет твоим единственным источником света.\n\nНайди выход. Если сможешь.\n\n— Хранитель';
+            
+            const noteOverlay = document.createElement('div');
+            noteOverlay.className = 'note-overlay';
+            noteOverlay.innerHTML = `
+                <div style="font-size:18px;letter-spacing:0.1em;margin-bottom:20px;color:#ffd700;">📜 ЗАПИСКА</div>
+                <div style="font-size:14px;letter-spacing:0.04em;text-align:center;white-space:pre-line;line-height:1.6;max-width:400px;">${noteText}</div>
+                <button id="note-close-btn" style="margin-top:30px;padding:10px 24px;font-size:14px;font-family:inherit;color:#ffd700;background:#111;border:2px solid #ffd700;border-radius:6px;cursor:pointer;">ВЕРНУТЬСЯ</button>
+            `;
+            document.getElementById('game-container').appendChild(noteOverlay);
+            document.getElementById('note-close-btn').addEventListener('click', () => {
+                noteOverlay.remove();
+                noteShown = false;
+                doorVisible = true;
+                noteCooldown = 120;
+                uiBar.textContent = 'WASD / ЦФЫВ — движение | Найди выход';
+            });
+        }
+
+        // ==================== КОНЦОВКА ====================
+        function showEnding() {
+            phase = 'ending';
+            fadeOverlay.classList.add('active');
+            
+            setTimeout(() => {
+                const endingOverlay = document.createElement('div');
+                endingOverlay.className = 'note-overlay';
+                endingOverlay.style.zIndex = '70';
+                
+                endingOverlay.innerHTML = `
+                    <div style="font-size:22px;letter-spacing:0.1em;margin-bottom:30px;color:#ffd700;">📋 КОНЕЦ</div>
+                    <div style="font-size:16px;letter-spacing:0.04em;text-align:center;white-space:pre-line;line-height:1.6;max-width:500px;color:#ddd;">
+                        Если под этим стримом наберётся 20 лайков,<br>
+                        то выйдет продолжение о пельмешке
+                    </div>
+                    <div style="font-size:13px;letter-spacing:0.04em;text-align:center;margin-top:20px;color:#888;white-space:pre-line;line-height:1.6;max-width:500px;">
+                        P.S. Бутер, я ещё думаю что бы добавить тебя в игру в качестве босса
+                    </div>
+                    <div style="font-size:18px;letter-spacing:0.1em;margin-top:40px;color:#0a0;">ПРОДОЛЖЕНИЕ СЛЕДУЕТ...</div>
+                `;
+                
+                document.getElementById('game-container').appendChild(endingOverlay);
+            }, 500);
+        }
+
+        // ==================== ОТРИСОВКА ====================
+        function draw() {
+            if (phase === 'intro' || phase === 'ending') return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            if (phase === 'cutscene') { drawCutscene(); return; }
+            if (deathScreen) { drawDeathScreen(); return; }
+
+            const isDarkLevel = currentLevelType === 'phantom' || currentLevelType === 'crawler';
+
+            if (shakeIntensity > 0.01 && (currentLevelType === 'chain' || currentLevelType === 'lightning')) {
+                const shakeX = (Math.random() - 0.5) * shakeIntensity * 10;
+                const shakeY = (Math.random() - 0.5) * shakeIntensity * 10;
+                ctx.translate(shakeX, shakeY);
+            }
+
+            for (let r = 0; r < mapData.length; r++) {
+                for (let c = 0; c < mapData[0].length; c++) {
+                    const cell = mapData[r][c];
+                    const x = c * CS - cameraX;
+                    const y = r * CS;
+                    
+                    if (isDarkLevel && !isVisible(c + 0.5, r + 0.5)) continue;
+                    if (currentLevelType === 'empty' && lampAlpha === 0 && cell !== 'L') continue;
+                    if ((currentLevelType === 'lightning' || currentLevelType === 'chain') && !lightningFlash) {
+                        const dist = Math.hypot(c + 0.5 - playerX, r + 0.5 - playerY);
+                        if (dist > 1.0 && cell !== 'D') continue;
+                    }
+                    
+                    if (cell === '#') {
+                        ctx.fillStyle = '#1a1a1a';
+                        ctx.fillRect(x, y, CS, CS);
+                        ctx.fillStyle = '#0a0';
+                        ctx.fillRect(x + 1, y + 1, CS - 2, CS - 2);
+                    } else if (cell === 'D') {
+                        drawDoor(x, y);
+                    } else if (cell === 'L') {
+                        const lampX = x + CS / 2;
+                        const lampY = y + CS / 2;
+                        if (lampAlpha > 0) {
+                            const lampGlow = ctx.createRadialGradient(lampX, lampY, 5, lampX, lampY, 200);
+                            lampGlow.addColorStop(0, `rgba(255,255,200,${lampAlpha})`);
+                            lampGlow.addColorStop(1, 'rgba(0,0,0,0)');
+                            ctx.fillStyle = lampGlow;
+                            ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        }
+                        ctx.fillStyle = `rgba(255,255,255,${lampAlpha})`;
+                        ctx.beginPath();
+                        ctx.arc(lampX, lampY, 10, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (cell === 'T') {
+                        ctx.fillStyle = '#5C3317';
+                        ctx.fillRect(x - 10, y + 10, CS + 20, 5);
+                        ctx.fillRect(x - 5, y + 15, 8, 15);
+                        ctx.fillRect(x + CS - 3, y + 15, 8, 15);
+                        ctx.fillStyle = '#ffe';
+                        ctx.fillRect(x + 5, y, CS - 10, 10);
+                    } else if (cell === 'R') {
+                        ctx.fillStyle = '#333';
+                        ctx.fillRect(x + 3, y + 10, 8, 5);
+                        ctx.fillRect(x + 12, y + 8, 6, 4);
+                    } else if (cell === 'B') {
+                        ctx.fillStyle = '#ddd';
+                        ctx.fillRect(x + 5, y + 10, 8, 3);
+                        ctx.fillRect(x + 13, y + 10, 8, 3);
+                    } else if (cell === 'W') {
+                        ctx.strokeStyle = 'rgba(200,200,200,0.4)';
+                        ctx.lineWidth = 0.5;
+                        for (let i = 0; i < 4; i++) {
+                            ctx.beginPath();
+                            ctx.moveTo(x, y + i * (CS/3));
+                            ctx.lineTo(x + CS, y + CS);
+                            ctx.stroke();
+                        }
+                    } else if (cell === 'M') {
+                        ctx.fillStyle = '#9370DB';
+                        ctx.beginPath();
+                        ctx.arc(x + CS/2, y + CS/2, 6, Math.PI, 0);
+                        ctx.fill();
+                    } else if (cell === 'S') {
+                        ctx.fillStyle = '#ffe';
+                        ctx.fillRect(x + CS/2 - 2, y + CS/2 + 2, 4, 10);
+                        ctx.fillStyle = '#ff0';
+                        ctx.beginPath();
+                        ctx.arc(x + CS/2, y + CS/2 - 1, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (cell === 'K') {
+                        ctx.strokeStyle = '#444';
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(x + CS/2, y + CS/2);
+                        ctx.lineTo(x + CS/3, y + CS/4);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Эффекты освещения
+            if (isDarkLevel && currentItem === 'candle') {
+                const sx = playerX * CS - cameraX;
+                const sy = playerY * CS;
+                const gradient = ctx.createRadialGradient(sx, sy, 5, sx, sy, CS * 2.5);
+                gradient.addColorStop(0, 'rgba(255,150,50,0.35)');
+                gradient.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else if (isDarkLevel && currentItem === 'flashlight') {
+                const sx = playerX * CS - cameraX;
+                const sy = playerY * CS;
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const angle = Math.atan2(flashlightDir.y, flashlightDir.x);
+                const spread = 0.25;
+                const length = CS * 4.5;
+                ctx.fillStyle = 'rgba(255,255,150,0.15)';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(sx + Math.cos(angle - spread) * length, sy + Math.sin(angle - spread) * length);
+                ctx.lineTo(sx + Math.cos(angle + spread) * length, sy + Math.sin(angle + spread) * length);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Предметы
+            for (const item of itemsInRoom) {
+                const sx = item.x * CS - cameraX;
+                const sy = item.y * CS;
+                ctx.fillStyle = '#ff0';
+                ctx.font = '14px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(item.symbol, sx, sy + 5);
+            }
+
+            // Фантомы
+            for (const p of phantoms) {
+                const fx = p.x * CS - cameraX;
+                const fy = p.y * CS;
+                const distToPlayer = Math.hypot(p.x - playerX, p.y - playerY);
+                
+                let bodyVisible = false;
+                if (nightVision) bodyVisible = true;
+                else if (currentItem === 'candle') bodyVisible = distToPlayer <= 2.5;
+                else if (currentItem === 'flashlight') {
+                    if (distToPlayer < 0.3) bodyVisible = true;
+                    else if (distToPlayer <= 4.5) {
+                        const ddx = p.x - playerX;
+                        const ddy = p.y - playerY;
+                        bodyVisible = (ddx * flashlightDir.x + ddy * flashlightDir.y) / distToPlayer > 0.82;
+                    }
+                } else if (currentItem === 'camera') bodyVisible = false;
+                else bodyVisible = true;
+                
+                if (bodyVisible) {
+                    ctx.fillStyle = '#400010';
+                    ctx.beginPath();
+                    ctx.moveTo(fx - 8, fy - 10);
+                    ctx.quadraticCurveTo(fx, fy + 5, fx + 3, fy + 15);
+                    ctx.lineTo(fx + 8, fy + 12);
+                    ctx.lineTo(fx + 5, fy - 5);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#600';
+                    ctx.beginPath();
+                    ctx.arc(fx, fy - 8, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#300';
+                    ctx.beginPath();
+                    ctx.arc(fx, fy - 9, 8, Math.PI, 0);
+                    ctx.fill();
+                    ctx.fillStyle = '#500015';
+                    ctx.fillRect(fx - 5, fy - 2, 10, 12);
+                }
+                
+                const eyeGlow = Math.max(0.3, Math.min(1, 1 - distToPlayer / 8));
+                ctx.fillStyle = '#ff0000';
+                ctx.shadowColor = '#ff0000';
+                ctx.shadowBlur = 15 * eyeGlow + 5;
+                ctx.beginPath();
+                ctx.arc(fx - 3, fy - 9, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(fx + 3, fy - 9, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Краулеры
+            for (const c of crawlers) {
+                const cx = c.x * CS - cameraX;
+                const cy = c.y * CS;
+                const distToPlayer = Math.hypot(c.x - playerX, c.y - playerY);
+                
+                let bodyVisible = false;
+                if (nightVision) bodyVisible = true;
+                else if (currentItem === 'candle') bodyVisible = distToPlayer <= 2.5;
+                else if (currentItem === 'flashlight') bodyVisible = distToPlayer <= 4.5;
+                else bodyVisible = true;
+                
+                if (bodyVisible) {
+                    ctx.fillStyle = '#8B0000';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy - 6, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillRect(cx - 8, cy, 16, 8);
+                }
+                
+                if (c.eyesVisible || c.state === 'chase') {
+                    if (c.state === 'chase') {
+                        ctx.fillStyle = '#ff0000';
+                        ctx.shadowColor = '#ff0000';
+                        ctx.shadowBlur = 12;
+                    } else {
+                        ctx.fillStyle = '#ffff00';
+                        ctx.shadowColor = '#ffff00';
+                        ctx.shadowBlur = 6;
+                    }
+                    ctx.beginPath();
+                    ctx.arc(cx - 3, cy - 8, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(cx + 3, cy - 8, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            }
+
+            // Ока
+            if (currentLevelType === 'lightning') {
+                for (const eye of eyes) {
+                    const ex = eye.x * CS;
+                    const ey = eye.y * CS;
+                    
+                    const beamEndX = ex + Math.cos(eye.angle) * BEAM_LENGTH;
+                    const beamEndY = ey + Math.sin(eye.angle) * BEAM_LENGTH;
+                    
+                    const beamGradient = ctx.createLinearGradient(ex, ey, beamEndX, beamEndY);
+                    beamGradient.addColorStop(0, isInBeam(eye) ? 'rgba(255,0,0,0.8)' : 'rgba(255,255,0,0.5)');
+                    beamGradient.addColorStop(1, 'rgba(0,0,0,0)');
+                    
+                    ctx.fillStyle = beamGradient;
+                    ctx.beginPath();
+                    ctx.moveTo(ex, ey);
+                    ctx.lineTo(beamEndX - 10, beamEndY - 15);
+                    ctx.lineTo(beamEndX + 10, beamEndY + 15);
+                    ctx.lineTo(beamEndX + 10, beamEndY - 15);
+                    ctx.lineTo(beamEndX - 10, beamEndY + 15);
+                    ctx.closePath();
+                    ctx.fill();
+                    
+                    ctx.fillStyle = eye.state === 'angry' ? '#f00' : '#fff';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(ex + Math.cos(eye.angle) * 5, ey + Math.sin(eye.angle) * 5, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Дождь
+            if ((currentLevelType === 'chain' || currentLevelType === 'lightning') && raindrops.length > 0) {
+                ctx.strokeStyle = 'rgba(100,150,255,0.25)';
+                ctx.lineWidth = 1;
+                for (const drop of raindrops) {
+                    ctx.beginPath();
+                    ctx.moveTo(drop.x, drop.y);
+                    ctx.lineTo(drop.x - 2, drop.y - drop.length);
+                    ctx.stroke();
+                }
+            }
+
+            // Фейковые двери
+            if (currentLevelType === 'fakedoor') {
+                for (const fd of fakeDoors) {
+                    if (!fd.active) continue;
+                    const fx = fd.x * CS;
+                    const fy = fd.y * CS;
+                    
+                    ctx.fillStyle = '#3E1F0D';
+                    ctx.fillRect(fx - CS/2 + 2, fy - CS/2 + 1, CS - 4, CS - 2);
+                    
+                    ctx.fillStyle = '#FFD700';
+                    ctx.beginPath();
+                    ctx.arc(fx + CS/2 - 8, fy, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Цепной
+            if (chainBrute && (currentLevelType === 'chain' || currentLevelType === 'lightning')) {
+                const bx = chainBrute.x * CS;
+                const by = chainBrute.y * CS;
+                
+                ctx.fillStyle = '#555';
+                ctx.beginPath();
+                ctx.arc(bx, by - 8, 10, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(bx - 8, by, 16, 14);
+                
+                ctx.fillStyle = '#666';
+                ctx.beginPath();
+                ctx.arc(bx, by - 12, 7, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#f00';
+                ctx.beginPath();
+                ctx.arc(bx - 3, by - 13, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(bx + 3, by - 13, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            drawPlayer(playerX * CS - cameraX, playerY * CS);
+
+            if (lightningFlash && (currentLevelType === 'chain' || currentLevelType === 'lightning')) {
+                const flashIntensity = lightningFlashTimer / 30;
+                ctx.fillStyle = `rgba(255,255,255,${flashIntensity * 0.8})`;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            if (heartbeatIntensity > 0.5 && isDarkLevel) {
+                const vignetteIntensity = (heartbeatIntensity - 0.5) * 0.6;
+                const gradient = ctx.createRadialGradient(
+                    canvas.width / 2, canvas.height / 2, canvas.height * 0.3,
+                    canvas.width / 2, canvas.height / 2, canvas.height * 0.8
+                );
+                gradient.addColorStop(0, 'rgba(0,0,0,0)');
+                gradient.addColorStop(1, `rgba(139,0,0,${vignetteIntensity})`);
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+
+        function isVisible(cx, cy) {
+            if (nightVision) return true;
+            if (currentLevelType !== 'phantom' && currentLevelType !== 'crawler') return true;
+            const ppx = playerX, ppy = playerY;
+            const dist = Math.hypot(cx - ppx, cy - ppy);
+            if (currentItem === 'candle') return dist <= 2.5;
+            else if (currentItem === 'flashlight') {
+                if (dist > 4.5 || dist < 0.3) return dist < 0.3;
+                const dx = cx - ppx, dy = cy - ppy;
+                return (dx * flashlightDir.x + dy * flashlightDir.y) / dist > 0.82;
+            } else if (currentItem === 'camera') return false;
+            return true;
+        }
+
+        // ==================== УПРАВЛЕНИЕ ====================
+        const keys = {};
+        document.addEventListener('keydown', e => { 
+            keys[e.key.toLowerCase()] = true; 
+            ensureAudio(); 
+            e.preventDefault();
+            if (e.key === 'F1') {
+                const modMenu = document.getElementById('mod-menu');
+                modMenu.style.display = modMenu.style.display === 'block' ? 'none' : 'block';
+            }
+        });
+        document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+        window.closeDossier = closeDossier;
+        window.restartCurrentLevel = restartCurrentLevel;
+        window.toggleNightVision = toggleNightVision;
+        window.goToLevel = goToLevel;
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        startIntro();
+        gameLoop();
+    </script>
+</body>
+</html>
